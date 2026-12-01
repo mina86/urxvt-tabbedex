@@ -976,15 +976,32 @@ sub make_current {
 
 
 _on focus_in => sub {
-   my ($root, $event) = @_;
-   $root->{cur}->focus_in;
-   ();
+	my ($root, $event) = @_;
+	if ($root->{refocusing}) {
+		return ();
+	}
+
+	$root->{cur}->focus_in;
+	# Only one input context can have the focus at a time and focusing the
+	# tab’s context has just taken it from the root’s one.  Key events
+	# delivered to the root window (i.e. when the pointer is not above the
+	# tab) are filtered by the root’s context, so without it dead keys and
+	# compose sequences are not processed.  Hand the focus back by bouncing
+	# the root’s focus.  The libX11 local input method then keeps the
+	# filters of both contexts registered.  The guard keeps our hooks from
+	# recursing.
+	local $root->{refocusing} = 1;
+	$root->focus_out;
+	$root->focus_in;
+	()
 };
 
 _on focus_out => sub {
-   my ($root, $event) = @_;
-   $root->{cur}->focus_out;
-   ();
+	my ($root, $event) = @_;
+	if (!$root->{refocusing}) {
+		$root->{cur}->focus_out;
+	}
+	()
 };
 
 _on tt_write => sub {
@@ -996,20 +1013,12 @@ _on tt_write => sub {
 _on key_press => sub {
 	my ($root, $event) = @_;
 
-	# This check fixes dead keys when pointer is not above the terminal
-	# window (see https://github.com/mina86/urxvt-tabbedex/issues/26).  The
-	# fix only works if ibus is used; if ibus is not used, the condition is
-	# always true.
-	#
-	# When a dead key is combined with a letter a key_press event with zero
-	# state, keycode and time is generated.  If we forward it to the tab and
-	# report back to urxvt that the event was handled, nothing happens and
-	# the character is not inserted.
-	#
-	# On the other hand, if we ignore such events everything works as
-	# expected.  To be honest, I don’t completely understand what is
-	# happening here, but it fixes stuff. — mina86
-	if ($event->{state} || $event->{keycode} || $event->{time}) {
+	# Once an input method finishes composing a character (dead keys,
+	# compose sequences) it emits a synthetic event with zero keycode.  The
+	# composed text can only be looked up with the context which composed
+	# it, i.e. the root’s one, so don’t forward the event to the tab; let
+	# urxvt handle it and tt_write hook will pass the text on to the tab.
+	if ($event->{keycode}) {
 		$root->key_event('key_press', $event);
 	}
 };
