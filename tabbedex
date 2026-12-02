@@ -1099,7 +1099,10 @@ sub init {
    # This used to call $root->int_bwidth to get the internal border width,
    # however it looks like at this point the value of that is 2, (which is the
    # default INTERNALBORDERWIDTH).  So instead, read the int_bwidth resource.
-   $root->{original_int_bwidth} = $root->resource ('int_bwidth') // 0;
+   #
+   # If the resource is not set urxvt falls back to INTERNALBORDERWIDTH (2
+   # pixels) so we need to do the same.
+   $root->{original_int_bwidth} = $root->resource ('int_bwidth') // 2;
    $root->resource (int_bwidth => 0);
 
    # Disable scroll bar in the outer terminal window while also calculating the
